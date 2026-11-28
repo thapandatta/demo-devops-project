@@ -60,6 +60,14 @@ module "network" {
   region       = var.region
 
 }
+
+module "monitoring" {
+  source = "./modules/monitoring"
+
+  project_name = var.project_name
+  alert_email  = var.alert_email
+  idle_minutes = 60 # change to your "x minutes" (a multiple of 5)
+}
 # ---------- $1 budget alert (single resource, so no module needed) ----------
 resource "aws_budgets_budget" "learning" {
   name         = "${var.project_name}-budget"
