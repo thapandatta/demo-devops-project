@@ -1,0 +1,161 @@
+name: Terraform
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "plan = preview only. apply = create or update resources"
+        type: choice
+        options:
+          - plan
+          - apply
+        default: plan
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: terraform
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+  AWS_DEFAULT_REGION: us-east-1
+  TF_VAR_github_repo: ${{ github.repository }}
+  TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+  TF_VAR_dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
+
+defaults:
+  run:
+    working-directory: terraform
+
+jobs:
+  # =====================================================================
+  # PLAN: always runs. Shows what would change, changes nothing.
+  # =====================================================================
+  plan:
+    name: Terraform plan
+    runs-on: ubuntu-latest
+    environment: production        # needed so the role's trust policy allows this job
+    timeout-minutes: 20
+    outputs:
+      has_changes: ${{ steps.plan.outputs.has_changes }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+          terraform_wrapper: false
+
+      - name: Assume the Terraform role through OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_TERRAFORM_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Who am I?
+        run: aws sts get-caller-identity
+
+      - name: Format check
+        run: terraform fmt -check -recursive
+
+      - name: Init
+        run: terraform init -input=false
+
+      - name: Validate
+        run: terraform validate
+
+      - name: Plan
+        id: plan
+        run: |
+          set +e
+          terraform plan -input=false -detailed-exitcode -out=tfplan
+          code=$?
+          set -e
+          if [ "$code" -eq 1 ]; then echo "terraform plan failed"; exit 1; fi
+          if [ "$code" -eq 2 ]; then echo "has_changes=true"  >> "$GITHUB_OUTPUT"; fi
+          if [ "$code" -eq 0 ]; then echo "has_changes=false" >> "$GITHUB_OUTPUT"; fi
+          terraform show -no-color tfplan > plan.txt
+
+      - name: Show the plan in the run summary
+        if: always()
+        run: |
+          {
+            echo "## Terraform plan"
+            echo ""
+            if [ -f plan.txt ]; then
+              echo '```'
+              grep -E "^(Plan:|No changes|  # |Changes to Outputs)" plan.txt || true
+              echo '```'
+              echo "<details><summary>Full plan</summary>"
+              echo ""
+              echo '```'
+              head -c 60000 plan.txt
+              echo '```'
+              echo "</details>"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the plan file
+        if: steps.plan.outputs.has_changes == 'true' && inputs.action == 'apply'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: terraform/tfplan
+          retention-days: 1
+
+  # =====================================================================
+  # APPLY: only when you chose "apply" AND the plan found changes.
+  # Pauses for approval (the "production" environment's reviewer rule).
+  # =====================================================================
+  apply:
+    name: Terraform apply
+    needs: plan
+    if: ${{ inputs.action == 'apply' && needs.plan.outputs.has_changes == 'true' }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+          terraform_wrapper: false
+
+      - name: Assume the Terraform role through OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_TERRAFORM_ROLE_ARN }}
+          aws-region: us-east-1
+
+      - name: Download the reviewed plan
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan
+          path: terraform
+
+      - name: Init
+        run: terraform init -input=false
+
+      - name: Apply the exact plan that was reviewed
+        run: terraform apply -input=false tfplan
+
+      - name: Show outputs
+        run: terraform output
+
+      - name: Summary
+        run: |
+          {
+            echo "## Terraform apply"
+            echo ""
+            echo "Applied successfully."
+            echo '```'
+            terraform output
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
