@@ -17,7 +17,7 @@ services:
       options:
         awslogs-region: us-east-1
         awslogs-group: /hello-user/app
-        awslogs-stream: ${HOSTNAME:-app-server}
+        awslogs-stream: app-server
         mode: non-blocking
         max-buffer-size: 4m
 
@@ -31,6 +31,6 @@ services:
       options:
         awslogs-region: us-east-1
         awslogs-group: /hello-user/redis
-        awslogs-stream: ${HOSTNAME:-app-server}
+        awslogs-stream: app-server
         mode: non-blocking
         max-buffer-size: 4m
