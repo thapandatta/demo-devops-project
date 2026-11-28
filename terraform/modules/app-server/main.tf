@@ -130,3 +130,24 @@ resource "aws_iam_role_policy" "app_dynamodb" {
   role   = aws_iam_role.ec2_ssm.id
   policy = data.aws_iam_policy_document.app_dynamodb.json
 }
+
+# ---------- Allow the containers to write their logs to CloudWatch ----------
+data "aws_iam_policy_document" "container_logs" {
+  statement {
+    sid = "WriteContainerLogs"
+    actions = [
+      "logs:CreateLogStream",
+      "logs:PutLogEvents",
+    ]
+    resources = [
+      "arn:aws:logs:*:*:log-group:/${var.project_name}/*",
+      "arn:aws:logs:*:*:log-group:/${var.project_name}/*:log-stream:*",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "container_logs" {
+  name   = "container-logs"
+  role   = aws_iam_role.ec2_ssm.id
+  policy = data.aws_iam_policy_document.container_logs.json
+}
