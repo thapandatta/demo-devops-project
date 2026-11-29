@@ -24,11 +24,14 @@ data "aws_iam_policy_document" "github_assume" {
       variable = "token.actions.githubusercontent.com:sub"
       values   = ["repo:thapandatta@110528346/demo-devops-project@1457691226:ref:refs/heads/main"]
     }
-  condition {
-      test     = "StringEquals"
-      variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:environment:production"]
-    }
+ condition {
+  test     = "StringEquals"
+  variable = "token.actions.githubusercontent.com:sub"
+  values = [
+    "repo:${var.github_repo}:environment:production-plan",
+    "repo:${var.github_repo}:environment:production",
+  ]
+}
   }
 }
 
