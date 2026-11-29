@@ -54,7 +54,7 @@ jobs:
       - name: Assume the Terraform role through OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_TERRAFORM_ROLE_ARN }}
+          role-to-assume: ${{ secrets.TF_DEPLOY_ROLE }}
           aws-region: us-east-1
 
       - name: Who am I?
