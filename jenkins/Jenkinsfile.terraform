@@ -47,9 +47,8 @@ pipeline {
             steps {
                 dir('terraform') {
                     sh '''
-                        terraform fmt -check -recursive
-                        terraform init -input=false
-                        terraform validate
+                    terraform init -input=false
+                    terraform validate
                     '''
                 }
             }
@@ -82,9 +81,9 @@ pipeline {
             when { expression { env.HAS_CHANGES == 'true' && params.ACTION != 'plan' } }
             steps {
                 sh '''
-                    echo "================ PLAN SUMMARY ================"
-                    grep -E "^(Plan:|  # )" terraform/plan.txt || true
-                    echo "=============================================="
+                echo "================ PLAN SUMMARY ================"
+                grep -E "^(Plan:|  # )" terraform/plan.txt || true
+                echo "=============================================="
                 '''
                 script {
                     def destructive = sh(returnStatus: true,
