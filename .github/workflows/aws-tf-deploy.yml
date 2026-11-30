@@ -1,4 +1,3 @@
-
 name: Terraform
 
 on:
@@ -72,22 +71,24 @@ jobs:
         id: plan
         run: |
           set +e
-          terraform plan -input=false -detailed-exitcode -out=tfplan
-          code=$?
+          terraform plan -input=false -detailed-exitcode -no-color -out=tfplan 2>&1 | tee plan_output.txt
+          code=${PIPESTATUS[0]}
           set -e
 
           if [ "$code" -eq 1 ]; then
             echo "Terraform plan failed"
+            cp plan_output.txt plan.txt
             exit 1
           elif [ "$code" -eq 2 ]; then
             echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            terraform show -no-color tfplan > plan.txt
           elif [ "$code" -eq 0 ]; then
             echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            terraform show -no-color tfplan > plan.txt
           else
+            cp plan_output.txt plan.txt
             exit "$code"
           fi
-
-          terraform show -no-color tfplan > plan.txt
 
       - name: Show the plan in the run summary
         if: always()
@@ -97,8 +98,9 @@ jobs:
             echo ""
 
             if [ -f plan.txt ]; then
+              echo "### Summary"
               echo '```'
-              grep -E "^(Plan:|No changes|  # |Changes to Outputs)" plan.txt || true
+              grep -E "^(Plan:|No changes|  # |Changes to Outputs)" plan.txt || echo "No resource changes detected."
               echo '```'
 
               echo "<details><summary>Full plan</summary>"
@@ -107,6 +109,13 @@ jobs:
               head -c 60000 plan.txt
               echo '```'
               echo "</details>"
+            elif [ -f plan_output.txt ]; then
+              echo "Plan did not complete. Raw output:"
+              echo '```'
+              head -c 60000 plan_output.txt
+              echo '```'
+            else
+              echo "No plan output was produced. Check the earlier steps (init, validate, credentials)."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
