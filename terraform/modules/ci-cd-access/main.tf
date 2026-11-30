@@ -1,9 +1,14 @@
+
 resource "aws_iam_openid_connect_provider" "github" {
-  url             = "https://token.actions.githubusercontent.com"
-  client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
+  url            = "https://token.actions.githubusercontent.com"
+  client_id_list = ["sts.amazonaws.com"]
+
+  thumbprint_list = [
+    "6938fd4d98bab03faadb97b34396831e3780aea1"
+  ]
 }
 
+# GitHub Actions OIDC trust policy
 data "aws_iam_policy_document" "github_assume" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -22,29 +27,31 @@ data "aws_iam_policy_document" "github_assume" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:thapandatta@110528346/demo-devops-project@1457691226:ref:refs/heads/main"]
+
+      values = [
+        "repo:thapandatta@110528346/demo-devops-project@1457691226:ref:refs/heads/main",
+        "repo:thapandatta@110528346/demo-devops-project@1457691226:environment:production"
+      ]
     }
- condition {
-  test     = "StringEquals"
-  variable = "token.actions.githubusercontent.com:sub"
-  values = [
-    "repo:${var.github_repo}:environment:production-plan",
-    "repo:${var.github_repo}:environment:production",
-  ]
-}
   }
 }
 
+# GitHub Actions IAM role
 resource "aws_iam_role" "github_actions" {
   name               = "${var.project_name}-github-actions"
   assume_role_policy = data.aws_iam_policy_document.github_assume.json
 }
 
-# Least privilege: the pipeline only deploys, it doesn't manage infrastructure
+# Least privilege: deployment-only permissions
 data "aws_iam_policy_document" "deploy" {
   statement {
-    sid       = "DescribeInstances"
-    actions   = ["ec2:DescribeInstances", "ssm:DescribeInstanceInformation"]
+    sid = "DescribeInstances"
+
+    actions = [
+      "ec2:DescribeInstances",
+      "ssm:DescribeInstanceInformation"
+    ]
+
     resources = ["*"]
   }
 
@@ -67,12 +74,18 @@ data "aws_iam_policy_document" "deploy" {
   }
 
   statement {
-    sid       = "ReadCommandResult"
-    actions   = ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations"]
+    sid = "ReadCommandResult"
+
+    actions = [
+      "ssm:GetCommandInvocation",
+      "ssm:ListCommandInvocations"
+    ]
+
     resources = ["*"]
   }
 }
 
+# Attach deployment policy to GitHub Actions role
 resource "aws_iam_role_policy" "deploy" {
   name   = "deploy-only"
   role   = aws_iam_role.github_actions.id
